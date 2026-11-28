@@ -528,11 +528,11 @@ const whoSvg = who => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${who ===
 function askMe(next, back) {
   const cur = getMe();
   openSheet(`<div class="shead"><button class="txt" id="me-back">${back ? '‹ 返回' : '取消'}</button><b>這支手機是誰的？</b><span></span></div>
-    <p class="hint">名字可以自己改，改好再點這支手機主人的人像。之後在這支手機記的帳都會標上名字，設定裡可以再改。</p>
+    <p class="hint">在人像下面填想要怎麼稱呼你們，再點這支手機主人的人像。之後在這支手機記的帳都會標上名字，設定裡可以再改。</p>
     <div class="who2">${['ben', 'sarah'].map(k => `<div class="whocol"><button data-me="${k}" class="${cur === k ? 'on' : ''}">${whoSvg(k)}<span class="whonm">${esc(nm(k))}</span></button>
-      <input class="who-name" data-k="${k}" value="${esc(nm(k))}" maxlength="12" placeholder="${NAME_DEF[k]}的名字"></div>`).join('')}</div>
+      <input class="who-name" data-k="${k}" value="${esc((db.names && db.names[k]) || '')}" maxlength="12" placeholder="想要怎麼稱呼你？"></div>`).join('')}</div>
     <div class="btns"><button id="me-hair" type="button">💇 換${esc(nm('ben'))}的髮型</button><button id="me-hairg" type="button">💇 換${esc(nm('sarah'))}的髮型</button></div>`);
-  const keepNames = () => { db.names = db.names || {}; $('#sheet').querySelectorAll('.who-name').forEach(i => { db.names[i.dataset.k] = i.value.trim() || NAME_DEF[i.dataset.k]; }); save(); };
+  const keepNames = () => { db.names = db.names || {}; $('#sheet').querySelectorAll('.who-name').forEach(i => { const v = i.value.trim(); if (v) db.names[i.dataset.k] = v; else delete db.names[i.dataset.k]; }); save(); };
   $('#sheet').querySelectorAll('.who-name').forEach(i => i.oninput = () => { const s = i.parentNode.querySelector('.whonm'); if (s) s.textContent = i.value.trim() || NAME_DEF[i.dataset.k]; });
   $('#me-back').onclick = () => { keepNames(); back ? back() : closeSheet(); };
   $('#me-hair').onclick = () => { keepNames(); pickHair(() => askMe(next, back), 'ben'); };
