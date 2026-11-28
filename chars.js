@@ -28,6 +28,8 @@ const GHAIRS = {
     extra: f => `<path d="M48 12C60 6 68 20 62 34C60 40 56 41 55.6 36C58.6 26 57 18 50 16Z" fill="${f}"/><circle cx="50.6" cy="13.6" r="3" fill="#F28CA8"/>` },
   bun: { name: '包包頭・黑', fill: '#3B2B26', shine: '#6A5550', back: G_CAP, bang: G_BANG0,
     extra: f => `<circle cx="32" cy="4.6" r="8.4" fill="${f}"/>` },
+  twin: { name: '雙馬尾・栗棕', fill: '#8A5A44', shine: '#B08068', back: G_CAP, bang: G_BANG0,
+    extra: f => `<path d="M12 14C1 11 -4 28 2 41C4 45 8.6 44.6 8 40C5.4 32 6 22 13.4 18Z" fill="${f}"/><path d="M52 14C63 11 68 28 62 41C60 45 55.4 44.6 56 40C58.6 32 58 22 50.6 18Z" fill="${f}"/><circle cx="12.4" cy="16" r="2.8" fill="#F28CA8"/><circle cx="51.6" cy="16" r="2.8" fill="#F28CA8"/>` },
 };
 const curHairG = () => { try { return (db && db.hairG && GHAIRS[db.hairG]) ? db.hairG : 'long'; } catch (e) { return 'long'; } };
 const headGirl = k => { const h = GHAIRS[k] || GHAIRS.long; if (!h.back) return HEAD_SARAH;
@@ -36,28 +38,44 @@ const headGirl = k => { const h = GHAIRS[k] || GHAIRS.long; if (!h.back) return 
     .replace(/<path d="M7\.8 40\.4[^>]*\/>/, `<path d="${h.back}" fill="${h.fill}"/>`)
     .replace(/<path d="M10\.4 32\.4[^>]*\/>/, `<path d="${h.bang}" fill="${h.fill}"/>`)
     .replace('stroke="#D7B394"', `stroke="${h.shine}"`); };
+// 朋友版 v1.2：身體也有描邊（跟大頭一樣的深色細線），衣服顏色跟著髮型配
+const OUT = 'stroke="#5A4048" stroke-width=".9" stroke-linejoin="round"';
+const BOY_FIT = {
+  a: { top: '#5F7898', topD: '#4D6585', pants: '#CFC8B8', pantsD: '#BDB5A3', shoe: '#3B3238' },      // 黑短髮：藏青毛衣、米色褲
+  d: { top: '#6B6670', topD: '#58535E', pants: '#93AAC4', pantsD: '#8299B3', shoe: '#2E2A30' },      // 刺刺：深灰上衣、牛仔褲
+  none: { top: '#6A9A79', topD: '#58856A', pants: '#CDB88E', pantsD: '#BFA97F', shoe: '#6E4C3A' },   // 沒有頭髮：綠毛衣、卡其褲
+};
+const GIRL_FIT = {
+  long: { top: '#E5C2A2', topD: '#D2A888', skirt: '#F5E6D4', shoe: '#B08060' },   // 奶茶長髮：奶茶色系
+  bob: { top: '#5E6A8E', topD: '#4D597C', skirt: '#DCDFEC', shoe: '#3B3238' },    // 黑鮑伯：藏青＋淺灰
+  pony: { top: '#E0A67C', topD: '#C98E64', skirt: '#F3DCC4', shoe: '#8A5A3A' },   // 咖啡馬尾：焦糖色系
+  bun: { top: '#B85C70', topD: '#9E4A5E', skirt: '#F3D5DB', shoe: '#5A3A40' },    // 黑包包頭：酒紅＋淡粉
+  twin: { top: '#F4B4C0', topD: '#E595A5', skirt: '#F6D4D6', shoe: '#D88A9B' },   // 栗棕雙馬尾：粉紅
+};
 function charBen(hair) {
+  const k = hair || curHair(), f = BOY_FIT[k] || BOY_FIT.a;
   return `<ellipse cx="0" cy="0" rx="10" ry="2.6" fill="#000" opacity=".12"/>
-    <g class="leg l1"><rect x="-6" y="-13" width="5.4" height="12" rx="2.4" fill="#CDB88E"/><ellipse cx="-3.6" cy="-1.3" rx="3.8" ry="2" fill="#6E4C3A"/></g>
-    <g class="leg l2"><rect x=".6" y="-13" width="5.4" height="12" rx="2.4" fill="#BFA97F"/><ellipse cx="3.6" cy="-1.3" rx="3.8" ry="2" fill="#5E4030"/></g>
-    <rect class="arm a1" x="-11.2" y="-25" width="4.4" height="12.5" rx="2.2" fill="#5C8A6C"/><circle cx="-9" cy="-12.6" r="2.3" fill="#FBDCC8"/>
-    <path d="M-8.4 -11.5 Q-9.6 -27.5 0 -28 Q9.6 -27.5 8.4 -11.5 Q0 -9.8 -8.4 -11.5Z" fill="#6A9A79"/>
-    <path d="M-8.3 -13.6 Q0 -11.8 8.3 -13.6" stroke="#58856A" stroke-width="1.6" fill="none"/>
-    <path d="M-3.4 -27.6 Q0 -25 3.4 -27.6" stroke="#58856A" stroke-width="1.4" fill="none"/>
-    <rect class="arm a2" x="6.8" y="-25" width="4.4" height="12.5" rx="2.2" fill="#5C8A6C"/><circle cx="9" cy="-12.6" r="2.3" fill="#FBDCC8"/>
-    <g transform="translate(-15,-55) scale(.46875)">${headWithHair(hair || curHair())}</g>`;
+    <g class="leg l1"><rect x="-6" y="-13" width="5.4" height="12" rx="2.4" fill="${f.pants}" ${OUT}/><ellipse cx="-3.6" cy="-1.3" rx="3.8" ry="2" fill="${f.shoe}" ${OUT}/></g>
+    <g class="leg l2"><rect x=".6" y="-13" width="5.4" height="12" rx="2.4" fill="${f.pantsD}" ${OUT}/><ellipse cx="3.6" cy="-1.3" rx="3.8" ry="2" fill="${f.shoe}" ${OUT}/></g>
+    <rect class="arm a1" x="-11.2" y="-25" width="4.4" height="12.5" rx="2.2" fill="${f.topD}" ${OUT}/><circle cx="-9" cy="-12.6" r="2.3" fill="#FBDCC8" ${OUT}/>
+    <path d="M-8.4 -11.5 Q-9.6 -27.5 0 -28 Q9.6 -27.5 8.4 -11.5 Q0 -9.8 -8.4 -11.5Z" fill="${f.top}" ${OUT}/>
+    <path d="M-8.3 -13.6 Q0 -11.8 8.3 -13.6" stroke="${f.topD}" stroke-width="1.4" fill="none"/>
+    <path d="M-3.4 -27.6 Q0 -25 3.4 -27.6" stroke="${f.topD}" stroke-width="1.3" fill="none"/>
+    <rect class="arm a2" x="6.8" y="-25" width="4.4" height="12.5" rx="2.2" fill="${f.topD}" ${OUT}/><circle cx="9" cy="-12.6" r="2.3" fill="#FBDCC8" ${OUT}/>
+    <g transform="translate(-15,-55) scale(.46875)">${headWithHair(k)}</g>`;
 }
 
 function charSarah(hairG) {
+  const k = hairG || curHairG(), f = GIRL_FIT[k] || GIRL_FIT.long;
   return `<ellipse cx="0" cy="0" rx="9.5" ry="2.5" fill="#000" opacity=".12"/>
-    <g class="leg l1"><rect x="-5" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#FBDCC8"/><rect x="-5" y="-4.6" width="3.6" height="3.4" rx="1" fill="#fff"/><ellipse cx="-3.4" cy="-1.1" rx="3.2" ry="1.8" fill="#D88A9B"/></g>
-    <g class="leg l2"><rect x="1.4" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#F5D0BA"/><rect x="1.4" y="-4.6" width="3.6" height="3.4" rx="1" fill="#F4F4F4"/><ellipse cx="3.4" cy="-1.1" rx="3.2" ry="1.8" fill="#C97A8C"/></g>
-    <path d="M-6.5 -17 L6.5 -17 L9.6 -8.6 Q0 -6.8 -9.6 -8.6Z" fill="#F6D4D6"/>
-    <rect class="arm a1" x="-10.6" y="-25.4" width="4.2" height="11" rx="2.1" fill="#F1A9B6"/><circle cx="-8.5" cy="-14.2" r="2.1" fill="#FBDCC8"/>
-    <path d="M-7.4 -16.4 Q-8.6 -27.6 0 -28 Q8.6 -27.6 7.4 -16.4 Q0 -15.2 -7.4 -16.4Z" fill="#F4B4C0"/>
-    <path d="M-3.2 -27.6 Q0 -25.4 3.2 -27.6" stroke="#E595A5" stroke-width="1.3" fill="none"/>
-    <rect class="arm a2" x="6.4" y="-25.4" width="4.2" height="11" rx="2.1" fill="#F1A9B6"/><circle cx="8.5" cy="-14.2" r="2.1" fill="#FBDCC8"/>
-    <g transform="translate(-15,-55) scale(.46875)">${headGirl(hairG || curHairG())}</g>`;
+    <g class="leg l1"><rect x="-5" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#FBDCC8" ${OUT}/><rect x="-5" y="-4.6" width="3.6" height="3.4" rx="1" fill="#fff"/><ellipse cx="-3.4" cy="-1.1" rx="3.2" ry="1.8" fill="${f.shoe}" ${OUT}/></g>
+    <g class="leg l2"><rect x="1.4" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#F5D0BA" ${OUT}/><rect x="1.4" y="-4.6" width="3.6" height="3.4" rx="1" fill="#F4F4F4"/><ellipse cx="3.4" cy="-1.1" rx="3.2" ry="1.8" fill="${f.shoe}" ${OUT}/></g>
+    <path d="M-6.5 -17 L6.5 -17 L9.6 -8.6 Q0 -6.8 -9.6 -8.6Z" fill="${f.skirt}" ${OUT}/>
+    <rect class="arm a1" x="-10.6" y="-25.4" width="4.2" height="11" rx="2.1" fill="${f.topD}" ${OUT}/><circle cx="-8.5" cy="-14.2" r="2.1" fill="#FBDCC8" ${OUT}/>
+    <path d="M-7.4 -16.4 Q-8.6 -27.6 0 -28 Q8.6 -27.6 7.4 -16.4 Q0 -15.2 -7.4 -16.4Z" fill="${f.top}" ${OUT}/>
+    <path d="M-3.2 -27.6 Q0 -25.4 3.2 -27.6" stroke="${f.topD}" stroke-width="1.3" fill="none"/>
+    <rect class="arm a2" x="6.4" y="-25.4" width="4.2" height="11" rx="2.1" fill="${f.topD}" ${OUT}/><circle cx="8.5" cy="-14.2" r="2.1" fill="#FBDCC8" ${OUT}/>
+    <g transform="translate(-15,-55) scale(.46875)">${headGirl(k)}</g>`;
 }
 
 // 布偶貓（海豹重點色）：大頭、藍色大眼睛、深色腳和尾巴（2026-11-28 Sarah：脖子、臉頰那圈白毛不要）
