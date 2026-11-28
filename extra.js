@@ -287,12 +287,14 @@ function renderSet() {
     <div class="sec">其他</div>
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記一筆時可以選</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? esc(nm(getMe())) : '還沒設定'}・名字可以改</small></span><span class="chev">›</span></button>
-      <button class="lrow" id="set-hair"><span class="ci">💇</span><span class="lv big">${esc(nm('ben'))}的髮型<small>${HAIRS[db.hair || 'a'].name}</small></span><span class="chev">›</span></button></div>
+      <button class="lrow" id="set-hair"><span class="ci">💇</span><span class="lv big">${esc(nm('ben'))}的髮型<small>${HAIRS[curHair()].name}</small></span><span class="chev">›</span></button>
+      <button class="lrow" id="set-hairg"><span class="ci">💇‍♀️</span><span class="lv big">${esc(nm('sarah'))}的髮型<small>${GHAIRS[curHairG()].name}</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。資料只存在這支手機。</p>`;
   $('#set-acct').onclick = () => openAccount(null);
   $('#set-shop').onclick = () => manageStores();
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
-  $('#set-hair').onclick = () => pickHair(() => { closeSheet(); renderSet(); });
+  $('#set-hair').onclick = () => pickHair(() => { closeSheet(); renderSet(); }, 'ben');
+  $('#set-hairg').onclick = () => pickHair(() => { closeSheet(); renderSet(); }, 'sarah');
   $('#set-csv').onclick = () => $('#csv-file').click();
   $('#set-exp').onclick = () => manageCats('expense');
   $('#set-inc').onclick = () => manageCats('income');
@@ -529,20 +531,21 @@ function askMe(next, back) {
     <p class="hint">名字可以自己改，改好再點這支手機主人的人像。之後在這支手機記的帳都會標上名字，設定裡可以再改。</p>
     <div class="who2">${['ben', 'sarah'].map(k => `<div class="whocol"><button data-me="${k}" class="${cur === k ? 'on' : ''}">${whoSvg(k)}<span class="whonm">${esc(nm(k))}</span></button>
       <input class="who-name" data-k="${k}" value="${esc(nm(k))}" maxlength="12" placeholder="${NAME_DEF[k]}的名字"></div>`).join('')}</div>
-    <div class="btns"><button id="me-hair" type="button">💇 換${esc(nm('ben'))}的髮型</button></div>`);
+    <div class="btns"><button id="me-hair" type="button">💇 換${esc(nm('ben'))}的髮型</button><button id="me-hairg" type="button">💇 換${esc(nm('sarah'))}的髮型</button></div>`);
   const keepNames = () => { db.names = db.names || {}; $('#sheet').querySelectorAll('.who-name').forEach(i => { db.names[i.dataset.k] = i.value.trim() || NAME_DEF[i.dataset.k]; }); save(); };
   $('#sheet').querySelectorAll('.who-name').forEach(i => i.oninput = () => { const s = i.parentNode.querySelector('.whonm'); if (s) s.textContent = i.value.trim() || NAME_DEF[i.dataset.k]; });
   $('#me-back').onclick = () => { keepNames(); back ? back() : closeSheet(); };
-  $('#me-hair').onclick = () => { keepNames(); pickHair(() => askMe(next, back)); };
+  $('#me-hair').onclick = () => { keepNames(); pickHair(() => askMe(next, back), 'ben'); };
+  $('#me-hairg').onclick = () => { keepNames(); pickHair(() => askMe(next, back), 'sarah'); };
   $('#sheet').querySelectorAll('[data-me]').forEach(b => b.onclick = () => { keepNames(); setMe(b.dataset.me); toast(`這支手機是 ${nm(b.dataset.me)} 的`); renderMoney(); next ? next() : closeSheet(); });
 }
-// 朋友版：男生的髮型（db.hair）
-function pickHair(back) {
-  const cur = db.hair || 'a';
-  openSheet(`<div class="shead"><button class="txt" id="h-back">‹ 返回</button><b>${esc(nm('ben'))}的髮型</b><span></span></div>
-    <div class="hair4">${Object.keys(HAIRS).map(k => `<button data-h="${k}" class="${cur === k ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${charBen(k)}</svg>${HAIRS[k].name}</button>`).join('')}</div>`);
+// 朋友版：髮型（男生 db.hair、女生 db.hairG）
+function pickHair(back, who = 'ben') {
+  const boy = who === 'ben', list = boy ? HAIRS : GHAIRS, cur = boy ? curHair() : curHairG();
+  openSheet(`<div class="shead"><button class="txt" id="h-back">‹ 返回</button><b>${esc(nm(who))}的髮型</b><span></span></div>
+    <div class="hair4">${Object.keys(list).map(k => `<button data-h="${k}" class="${cur === k ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${boy ? charBen(k) : charSarah(k)}</svg>${list[k].name}</button>`).join('')}</div>`);
   $('#h-back').onclick = back;
-  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { db.hair = b.dataset.h; save(); renderMoney(); toast('換好了'); pickHair(back); });
+  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { if (boy) db.hair = b.dataset.h; else db.hairG = b.dataset.h; save(); renderMoney(); toast('換好了'); pickHair(back, who); });
 }
 const DEFAULT_SHOPS = ['Woolworths', 'Coles', 'ALDI', 'IGA', 'Costco', 'Kmart', 'Bunnings', 'Chemist Warehouse', 'Big W', 'Target'];
 function SHOPS() { if (!Array.isArray(db.stores)) db.stores = DEFAULT_SHOPS.map(name => ({ id: uid(), name })); return db.stores; }
