@@ -288,9 +288,12 @@ function renderSet() {
     <div class="list"><button class="lrow" id="set-shop"><span class="ci">🏪</span><span class="lv big">商店<small>${SHOPS().length} 家・記一筆時可以選</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-me"><span class="ci">📱</span><span class="lv big">這支手機是誰的<small>${getMe() ? esc(nm(getMe())) : '還沒設定'}・名字可以改</small></span><span class="chev">›</span></button>
       <button class="lrow" id="set-pp"><span class="ci">👥</span><span class="lv big">誰在用<small>${peopleName()}</small></span><span class="chev">›</span></button>
-      ${slots().map(k => { const p = pOf(k); return `<button class="lrow" data-sethair="${k}"><span class="ci">${p.g === 'm' ? '💇‍♂️' : '💇‍♀️'}</span><span class="lv big">${esc(nm(k))}的髮型<small>${(p.g === 'm' ? HAIRS : GHAIRS)[p.hair].name}</small></span><span class="chev">›</span></button>`; }).join('')}</div>
+      ${slots().map(k => { return `<button class="lrow" data-sethair="${k}"><span class="ci">💇</span><span class="lv big">${esc(nm(k))}的造型<small>${hairName(k)}</small></span><span class="chev">›</span></button>`; }).join('')}</div>
+    <div class="sec">備份</div>
+    <div class="list"><button class="lrow" id="set-bk"><span class="ci">💾</span><span class="lv big">匯出／匯入備份檔<small>${bkGet(BK.app + '-lastbackup') ? '上次匯出：' + bkDate(bkGet(BK.app + '-lastbackup')) : '還沒匯出過・換手機前一定要做'}</small></span><span class="chev">›</span></button></div>
     <p class="tray-hint">卡號只要記末四碼就好，不要輸入完整卡號或密碼。資料只存在這支手機。</p>`;
   $('#set-acct').onclick = () => openAccount(null);
+  $('#set-bk').onclick = () => openBackup(() => { closeSheet(); renderSet(); });
   $('#set-shop').onclick = () => manageStores();
   $('#set-me').onclick = () => askMe(() => { closeSheet(); renderSet(); });
   $('#set-pp').onclick = () => pickPeople(() => { closeSheet(); renderSet(); });
@@ -514,24 +517,19 @@ function editPromo(src) {
 //  db.stores：[{ id, name }]
 // ====================================================================
 // 朋友版：兩個人的名字存在 db.names（ben／sarah 只是內部代號）
-const defName = k => { const g = pOf(k).g, w = g === 'm' ? '男生' : '女生'; return !isSolo() && pOf('ben').g === pOf('sarah').g ? w + (k === 'ben' ? ' 1' : ' 2') : w; };
+const defName = k => isSolo() ? '我' : (k === 'ben' ? '第一位' : '第二位');
 const NAME_DEF = { get ben() { return defName('ben'); }, get sarah() { return defName('sarah'); } };
 const nm = k => (db.names && db.names[k]) || NAME_DEF[k];
 const slots = () => isSolo() ? ['ben'] : ['ben', 'sarah'];
-const PEOPLE_OPTS = [['mf', '一男一女', ['m', 'f'], false], ['ff', '兩個女生', ['f', 'f'], false], ['mm', '兩個男生', ['m', 'm'], false], ['m', '只有我（男生）', ['m'], true], ['f', '只有我（女生）', ['f'], true]];
-const peopleKey = () => isSolo() ? pOf('ben').g : pOf('ben').g + pOf('sarah').g;
-const peopleName = () => { const k = peopleKey(); const o = PEOPLE_OPTS.find(x => x[0] === k || (k === 'fm' && x[0] === 'mf')); return o ? o[1] : '一男一女'; };
+const peopleName = () => isSolo() ? '只有我' : '兩個人';
 function pickPeople(back) {
-  const cur = peopleKey() === 'fm' ? 'mf' : peopleKey();
+  const opts = [[false, '兩個人', ['ben', 'sarah']], [true, '只有我', ['ben']]];
   openSheet(`<div class="shead"><button class="txt" id="pp-back">‹ 返回</button><b>誰在用這個錢包？</b><span></span></div>
-    <div class="list">${PEOPLE_OPTS.map(([k, n, gs]) => `<button class="lrow" data-pp="${k}"><span class="ppfig">${gs.map(g => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${g === 'm' ? charBen(HAIR_DEF.m) : charSarah(HAIR_DEF.f)}</svg>`).join('')}</span><span class="lv big">${n}</span>${cur === k ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="list">${opts.map(([solo, n, ks], i) => `<button class="lrow" data-pp="${i}"><span class="ppfig">${ks.map(k => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(k)}</svg>`).join('')}</span><span class="lv big">${n}</span>${isSolo() === solo ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
     <p class="hint">之後可以在 設定 › 誰在用 改。改了不會影響記過的帳。</p>`);
   $('#pp-back').onclick = back;
   $('#sheet').querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
-    const o = PEOPLE_OPTS.find(x => x[0] === b.dataset.pp); db.people = db.people || {};
-    ['ben', 'sarah'].forEach((k, i) => { const g = o[2][i] || o[2][0], old = pOf(k);
-      db.people[k] = { g, hair: old.g === g ? old.hair : HAIR_DEF[g] }; });
-    db.solo = o[3]; if (db.solo && getMe() === 'sarah') setMe('ben');
+    db.solo = opts[+b.dataset.pp][0]; if (db.solo && getMe() === 'sarah') setMe('ben');
     save(); renderMoney(); toast('改好了'); back();
   });
 }
@@ -551,7 +549,7 @@ function askMe(next, back) {
     <button class="lrow ppbtn" id="me-pp" type="button"><span class="lv big">誰在用：${peopleName()}</span><span class="chev">›</span></button>
     <div class="who2${isSolo() ? ' solo' : ''}">${slots().map(k => `<div class="whocol"><button data-me="${k}" class="${cur === k ? 'on' : ''}">${whoSvg(k)}<span class="whonm">${esc(nm(k))}</span></button>
       <input class="who-name" data-k="${k}" value="${esc((db.names && db.names[k]) || '')}" maxlength="12" placeholder="想要怎麼稱呼你？"></div>`).join('')}</div>
-    <div class="btns">${slots().map(k => `<button data-hairk="${k}" type="button">💇 換${esc(nm(k))}的髮型</button>`).join('')}</div>`);
+    <div class="btns">${slots().map(k => `<button data-hairk="${k}" type="button">💇 換${esc(nm(k))}的造型</button>`).join('')}</div>`);
   const keepNames = () => { db.names = db.names || {}; $('#sheet').querySelectorAll('.who-name').forEach(i => { const v = i.value.trim(); if (v) db.names[i.dataset.k] = v; else delete db.names[i.dataset.k]; }); save(); };
   $('#sheet').querySelectorAll('.who-name').forEach(i => i.oninput = () => { const s = i.parentNode.querySelector('.whonm'); if (s) s.textContent = i.value.trim() || NAME_DEF[i.dataset.k]; });
   $('#me-back').onclick = () => { keepNames(); back ? back() : closeSheet(); };
@@ -559,13 +557,15 @@ function askMe(next, back) {
   $('#me-pp').onclick = () => { keepNames(); pickPeople(() => askMe(next, back)); };
   $('#sheet').querySelectorAll('[data-me]').forEach(b => b.onclick = () => { keepNames(); setMe(b.dataset.me); toast(`這支手機是 ${nm(b.dataset.me)} 的`); renderMoney(); next ? next() : closeSheet(); });
 }
-// 朋友版：髮型（v1.4 存在 db.people[k].hair，清單看那一位是男生或女生）
+// 朋友版：髮型（v1.5 男生、女生的髮型放在同一個清單；選了哪一種，身體、衣服就跟著那一種）
+const ALL_HAIRS = () => [...Object.keys(GHAIRS).map(k => [k, 'f', GHAIRS[k].name]), ...Object.keys(HAIRS).map(k => [k, 'm', HAIRS[k].name])];
+const hairName = k => { const p = pOf(k); return (p.g === 'm' ? HAIRS : GHAIRS)[p.hair].name; };
 function pickHair(back, who = 'ben') {
-  const p = pOf(who), boy = p.g === 'm', list = boy ? HAIRS : GHAIRS;
-  openSheet(`<div class="shead"><button class="txt" id="h-back">‹ 返回</button><b>${esc(nm(who))}的髮型</b><span></span></div>
-    <div class="hair4">${Object.keys(list).map(k => `<button data-h="${k}" class="${p.hair === k ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${boy ? charBen(k) : charSarah(k)}</svg>${list[k].name}</button>`).join('')}</div>`);
+  const p = pOf(who);
+  openSheet(`<div class="shead"><button class="txt" id="h-back">‹ 返回</button><b>${esc(nm(who))}的造型</b><span></span></div>
+    <div class="hair4">${ALL_HAIRS().map(([k, g, n]) => `<button data-h="${k}" data-g="${g}" class="${p.hair === k && p.g === g ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${g === 'm' ? charBen(k) : charSarah(k)}</svg>${n}</button>`).join('')}</div>`);
   $('#h-back').onclick = back;
-  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { db.people = db.people || {}; db.people[who] = { g: p.g, hair: b.dataset.h }; save(); renderMoney(); toast('換好了'); pickHair(back, who); });
+  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { db.people = db.people || {}; db.people[who] = { g: b.dataset.g, hair: b.dataset.h }; save(); renderMoney(); toast('換好了'); pickHair(back, who); });
 }
 const DEFAULT_SHOPS = ['Woolworths', 'Coles', 'ALDI', 'IGA', 'Costco', 'Kmart', 'Bunnings', 'Chemist Warehouse', 'Big W', 'Target'];
 function SHOPS() { if (!Array.isArray(db.stores)) db.stores = DEFAULT_SHOPS.map(name => ({ id: uid(), name })); return db.stores; }
@@ -603,4 +603,77 @@ function editStore(s) {
     s.name = v; save(); toast('已儲存'); manageStores(); };
   $('#st-del').onclick = () => { $('#st-del').outerHTML = '<button class="danger" id="st-del2">確定刪除</button>';
     $('#st-del2').onclick = () => { db.stores = SHOPS().filter(z => z !== s); save(); toast('已刪除'); manageStores(); }; };
+}
+
+// ====================================================================
+// 備份檔（2026-11-28 加；錢包 v2.9／行事曆 v0.34／朋友版 v1.5 共用同一段，只有 BK 那行不一樣）
+//  匯出：做成 .json 檔 → iPhone 跳出分享選單 →「儲存到檔案」（iCloud 雲碟）
+//  匯入：選備份檔 → 取代這支手機上的資料（不合併）。匯入前的資料自動留一份在 <app>-before-import，可以「救回」
+// ====================================================================
+const BK = { app: 'wallet-friend', name: '錢包', get keys() { return [Store.KEY]; }, hint: '每支手機的資料是分開的，要各自備份。',
+  summary: d => { const w = d[Store.KEY] || {}; return `${(w.accounts || []).length} 個帳戶、${(w.expenses || []).length} 筆紀錄、${(w.ins || []).length} 張保單`; } };
+const bkGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const bkSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+const bkDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function bkCollect() {
+  const data = {};
+  BK.keys.forEach(k => { const v = bkGet(k); if (v != null) { try { data[k] = JSON.parse(v); } catch (e) { } } });
+  return data;
+}
+let bkBack = null;
+function openBackup(back) {
+  if (typeof back === 'function') bkBack = back; else if (back !== undefined) bkBack = null;
+  const last = bkGet(BK.app + '-lastbackup'), undo = bkGet(BK.app + '-before-import');
+  let undoAt = ''; try { undoAt = undo ? JSON.parse(undo).exported : ''; } catch (e) { }
+  openSheet(`<h3>💾 備份</h3>
+    <p class="hint bk-hint">資料只存在這支手機，換手機、刪掉 App 就會不見。建議每個月匯出一次，存到「檔案」App（iCloud 雲碟）。換手機時，在新手機打開這個 App →「匯入備份檔」。${BK.hint || ''}</p>
+    <div class="btns bkbtns">
+      <button class="primary" id="bk-out">📤 匯出備份檔<small>${last ? '上次匯出：' + bkDate(last) : '還沒匯出過'}</small></button>
+      <button id="bk-in">📥 匯入備份檔<small>會取代這支手機上現在的資料</small></button>
+      ${undo ? `<button id="bk-undo">↩️ 救回匯入前的資料<small>${undoAt ? bkDate(undoAt) + ' 那時候的資料' : ''}</small></button>` : ''}
+      <button id="bk-close">${bkBack ? '‹ 返回' : '關閉'}</button>
+    </div>`);
+  $('#bk-close').onclick = () => bkBack ? bkBack() : closeSheet();
+  $('#bk-out').onclick = exportBackup;
+  $('#bk-in').onclick = () => {
+    const i = document.createElement('input'); i.type = 'file';      // 不限制副檔名：iPhone 有時會把 .json 變灰選不到
+    i.onchange = () => { const f = i.files && i.files[0]; if (f) f.text().then(t => askImport(t, false)); };
+    i.click();
+  };
+  if (undo) $('#bk-undo').onclick = () => { let j = null; try { j = JSON.parse(undo); } catch (e) { } if (j) askImport(j, true); else toast('救不回來，資料壞掉了'); };
+}
+async function exportBackup() {
+  const now = new Date(), out = { app: BK.app, name: BK.name, format: 1, exported: now.toISOString(), data: bkCollect() };
+  const fname = `${BK.name}備份_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
+  const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+  let shared = false;
+  try {
+    const f = new File([blob], fname, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); shared = true; }
+  } catch (e) { if (e && e.name === 'AbortError') { toast('沒有匯出'); return; } }
+  if (!shared) {                                    // 電腦或不支援分享 → 直接下載
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  bkSet(BK.app + '-lastbackup', now.toISOString());
+  toast('備份檔做好了'); openBackup();
+}
+function askImport(src, isUndo) {
+  let j = src;
+  if (typeof src === 'string') { try { j = JSON.parse(src); } catch (e) { toast('看不懂這個檔案'); return; } }
+  if (!j || j.app !== BK.app || !j.data || typeof j.data !== 'object') { toast(`這不是「${BK.name}」的備份檔`); return; }
+  let sum = ''; try { sum = BK.summary(j.data); } catch (e) { }
+  openSheet(`<h3>${isUndo ? '↩️ 救回匯入前的資料' : '📥 匯入備份檔'}</h3>
+    <p class="bk-info">${j.exported ? `${isUndo ? '資料時間' : '備份時間'}：<b>${bkDate(j.exported)}</b><br>` : ''}${esc(sum)}</p>
+    <p class="hint">這支手機上現在的資料會被<b>取代</b>（不會合併）。現在的資料會先自動留一份，之後可以在「備份」救回來。</p>
+    <div class="btns"><button class="primary" id="bk-ok">確定${isUndo ? '救回' : '匯入'}</button><button id="bk-no">‹ 返回</button></div>`);
+  $('#bk-no').onclick = () => openBackup();
+  $('#bk-ok').onclick = () => {
+    bkSet(BK.app + '-before-import', JSON.stringify({ app: BK.app, name: BK.name, format: 1, exported: new Date().toISOString(), data: bkCollect() }));
+    let ok = true;
+    BK.keys.forEach(k => { if (k in j.data) ok = bkSet(k, JSON.stringify(j.data[k])) && ok; });
+    if (!ok) { toast('匯入失敗：手機空間不夠'); return; }
+    window.__bkReloading = true;
+    toast(isUndo ? '救回來了' : '匯入好了'); setTimeout(() => location.reload(), 400);
+  };
 }
