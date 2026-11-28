@@ -10,13 +10,32 @@ const HEAD_SARAH = '<g stroke="#5A4048" stroke-width="2.2" stroke-linecap="round
 // 朋友版：4 種髮型（畫在 64×64 的大頭座標上，蓋住頭頂；拿掉光頭的反光）
 const HAIRS = {
   a: { name: '短髮・黑', fill: '#3B2B26', d: 'M6.6 33C4.4 14 17 3 32 3C47 3 60 14 57.6 33C55 26 53.6 22 52 20C46 22 40 21.5 35 19C30 22 22 23 14 21C11 24 9 28 6.6 33Z' },
-  b: { name: '旁分・咖啡', fill: '#7A5236', d: 'M6.6 33C4.4 14 17 3 32 3C47 3 60 14 57.6 33C55.4 27 54 23 51 19C44 17 36 15 26 21C20 24 14 23 11 22C9 26 8 29 6.6 33Z' },
-  c: { name: '蓬鬆中長', fill: '#4A3428', d: 'M5 40C1 14 16 1 32 1.5C49 1 63 14 59 40C57 33 56 27 54 23C46 21 38 17 30 20C24 23 16 23 11 22C8 28 7 34 5 40Z' },
   d: { name: '刺刺短髮', fill: '#2E2522', d: 'M7 30C6 22 8 16 11 12L9 6L16 9L18 2L24 7L28 0.5L33 6L38 1L41 7L47 3L48 10L55 8L53 15C56 19 57.6 24 57.4 30C55 25 52 22 48 21C40 23 25 23 16 21C12 23 9 26 7 30Z' },
+  none: { name: '沒有頭髮' },
 };
 const curHair = () => { try { return (db && db.hair && HAIRS[db.hair]) ? db.hair : 'a'; } catch (e) { return 'a'; } };
-const headWithHair = k => { const h = HAIRS[k] || HAIRS.a;
+const headWithHair = k => { const h = HAIRS[k] || HAIRS.a; if (!h.d) return HEAD_BEN;
   return HEAD_BEN.replace(/<path d="M19\.6 14\.4[^>]*\/>/, '') + `<path d="${h.d}" fill="${h.fill}" stroke="#5A4048" stroke-width="2.2" stroke-linejoin="round"/><path d="M22 9.6C25 7.6 28.6 6.8 32 7" stroke="#fff" stroke-opacity=".35" stroke-width="2.2" stroke-linecap="round" fill="none"/>`; };
+// 女生：換掉 HEAD_SARAH 的後髮、瀏海、顏色（extra＝畫在最後面的馬尾、包包頭）
+const G_CAP = 'M8.6 36C5 17 17.4 3.8 32 3.8C46.8 3.8 59 17 55.6 36Z';
+const G_BANG0 = 'M10.4 32.4C9.8 18 20 8.4 32 8.4C44.2 8.4 54.4 18 53.8 32.2C49.4 29.4 46.4 24.6 44.8 19.4C42.6 24.4 38.4 27.6 33.2 28.8C35 25.4 35.6 22.2 35 19C30 25.2 22 30.2 10.4 32.4Z';
+const GHAIRS = {
+  long: { name: '長髮・奶茶' },
+  bob: { name: '短鮑伯・黑', fill: '#3B2B26', shine: '#6A5550', back: 'M7.8 40.4C3.8 18.6 17.4 3.8 32 3.8C46.8 3.8 60.4 18.4 56.4 40.4C57.4 46.4 55.6 51 52.6 52.4C47 50.6 17 50.6 11.4 52.4C8.4 51 6.8 46.4 7.8 40.4Z',
+    bang: 'M10.4 32.4C9.8 18 20 8.4 32 8.4C44.2 8.4 54.4 18 53.8 32.2C52.6 28 51.6 25.6 50.6 24C40 26.4 24 26.4 13.6 24C12.4 26.4 11.2 29 10.4 32.4Z' },
+  pony: { name: '馬尾・咖啡', fill: '#7A5236', shine: '#A57A5A', back: G_CAP,
+    bang: 'M10.4 32.4C9.8 18 20 8.4 32 8.4C44.2 8.4 54.4 18 53.8 32.2C51.4 26.6 48.4 22 44.6 18.6C36 23.4 24.6 27.6 10.4 32.4Z',
+    extra: f => `<path d="M48 12C60 6 68 20 62 34C60 40 56 41 55.6 36C58.6 26 57 18 50 16Z" fill="${f}"/><circle cx="50.6" cy="13.6" r="3" fill="#F28CA8"/>` },
+  bun: { name: '包包頭・黑', fill: '#3B2B26', shine: '#6A5550', back: G_CAP, bang: G_BANG0,
+    extra: f => `<circle cx="32" cy="4.6" r="8.4" fill="${f}"/>` },
+};
+const curHairG = () => { try { return (db && db.hairG && GHAIRS[db.hairG]) ? db.hairG : 'long'; } catch (e) { return 'long'; } };
+const headGirl = k => { const h = GHAIRS[k] || GHAIRS.long; if (!h.back) return HEAD_SARAH;
+  const sw = 'stroke="#5A4048" stroke-width="2.2" stroke-linejoin="round"';
+  return (h.extra ? `<g ${sw}>${h.extra(h.fill)}</g>` : '') + HEAD_SARAH
+    .replace(/<path d="M7\.8 40\.4[^>]*\/>/, `<path d="${h.back}" fill="${h.fill}"/>`)
+    .replace(/<path d="M10\.4 32\.4[^>]*\/>/, `<path d="${h.bang}" fill="${h.fill}"/>`)
+    .replace('stroke="#D7B394"', `stroke="${h.shine}"`); };
 function charBen(hair) {
   return `<ellipse cx="0" cy="0" rx="10" ry="2.6" fill="#000" opacity=".12"/>
     <g class="leg l1"><rect x="-6" y="-13" width="5.4" height="12" rx="2.4" fill="#CDB88E"/><ellipse cx="-3.6" cy="-1.3" rx="3.8" ry="2" fill="#6E4C3A"/></g>
@@ -29,7 +48,7 @@ function charBen(hair) {
     <g transform="translate(-15,-55) scale(.46875)">${headWithHair(hair || curHair())}</g>`;
 }
 
-function charSarah() {
+function charSarah(hairG) {
   return `<ellipse cx="0" cy="0" rx="9.5" ry="2.5" fill="#000" opacity=".12"/>
     <g class="leg l1"><rect x="-5" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#FBDCC8"/><rect x="-5" y="-4.6" width="3.6" height="3.4" rx="1" fill="#fff"/><ellipse cx="-3.4" cy="-1.1" rx="3.2" ry="1.8" fill="#D88A9B"/></g>
     <g class="leg l2"><rect x="1.4" y="-9.5" width="3.6" height="8.5" rx="1.8" fill="#F5D0BA"/><rect x="1.4" y="-4.6" width="3.6" height="3.4" rx="1" fill="#F4F4F4"/><ellipse cx="3.4" cy="-1.1" rx="3.2" ry="1.8" fill="#C97A8C"/></g>
@@ -38,7 +57,7 @@ function charSarah() {
     <path d="M-7.4 -16.4 Q-8.6 -27.6 0 -28 Q8.6 -27.6 7.4 -16.4 Q0 -15.2 -7.4 -16.4Z" fill="#F4B4C0"/>
     <path d="M-3.2 -27.6 Q0 -25.4 3.2 -27.6" stroke="#E595A5" stroke-width="1.3" fill="none"/>
     <rect class="arm a2" x="6.4" y="-25.4" width="4.2" height="11" rx="2.1" fill="#F1A9B6"/><circle cx="8.5" cy="-14.2" r="2.1" fill="#FBDCC8"/>
-    <g transform="translate(-15,-55) scale(.46875)">${HEAD_SARAH}</g>`;
+    <g transform="translate(-15,-55) scale(.46875)">${headGirl(hairG || curHairG())}</g>`;
 }
 
 // 布偶貓（海豹重點色）：大頭、藍色大眼睛、深色腳和尾巴（2026-11-28 Sarah：脖子、臉頰那圈白毛不要）
