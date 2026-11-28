@@ -14,7 +14,7 @@ const C_OUT = 'stroke="#5A4048" stroke-width=".9" stroke-linejoin="round"';
 const HAIRS = {
   a: { name: '短髮・黑', fill: '#3B2B26', d: 'M6.6 33C4.4 14 17 3 32 3C47 3 60 14 57.6 33C55 26 53.6 22 52 20C46 22 40 21.5 35 19C30 22 22 23 14 21C11 24 9 28 6.6 33Z' },
   d: { name: '刺刺短髮', fill: '#2E2522', d: 'M7 30C6 22 8 16 11 12L9 6L16 9L18 2L24 7L28 0.5L33 6L38 1L41 7L47 3L48 10L55 8L53 15C56 19 57.6 24 57.4 30C55 25 52 22 48 21C40 23 25 23 16 21C12 23 9 26 7 30Z' },
-  l: { name: '長髮・深棕', fill: '#4A3428', d: 'M4 50C0 30 6 4 32 3C58 4 64 30 60 50C58 52.4 55 51.6 55 48.4C56 38 56 28 53 21C46 23 38 21 33 18C28 22 20 24 13 21C10 28 8.6 38 9.2 48.4C9.2 51.6 6 52.4 4 50Z' },
+  l: { name: '長髮・黑', fill: '#2E2522', d: 'M3 60C-1.4 30 6 4 32 3C58 4 65.4 30 61 60C59 63 55 62.4 55 58C56 42 56 28 53 21C46 23 38 21 33 18C28 22 20 24 13 21C10 28 8.6 42 9 58C9 62.4 5 63 3 60Z' },
   none: { name: '沒有頭髮' },
 };
 const curHair = () => { try { return (db && db.hair && HAIRS[db.hair]) ? db.hair : 'd'; } catch (e) { return 'd'; } };   // v1.3 預設刺刺
@@ -32,7 +32,7 @@ const GHAIRS = {
     extra: f => `<path d="M48 12C60 6 68 20 62 34C60 40 56 41 55.6 36C58.6 26 57 18 50 16Z" fill="${f}"/><circle cx="50.6" cy="13.6" r="3" fill="#F28CA8"/>` },
   bun: { name: '包包頭・黑', fill: '#3B2B26', shine: '#6A5550', back: G_CAP, bang: G_BANG0,
     extra: f => `<circle cx="32" cy="4.6" r="8.4" fill="${f}"/>` },
-  wave: { name: '中分大波浪・深棕', fill: '#5A3A2E', shine: '#8A6A5A',
+  wave: { name: '中分大波浪・金', fill: '#E2B65A', shine: '#F6DC9C',
     back: 'M7 42C2 20 16 3.8 32 3.8C48 3.8 62 20 57 42C61 47 57 51 60.4 56C57.4 61 51.4 59.6 49 56.4L15 56.4C12.6 59.6 6.6 61 3.6 56C7 51 3 47 7 42Z',
     bang: 'M10.4 32.4C9.8 18 20 8.4 32 8.4C44.2 8.4 54.4 18 53.8 32.2C51 25 45 15.6 33.4 12.4L30.6 12.4C19 15.6 13 25 10.4 32.4Z' },
   twin: { name: '雙馬尾・栗棕', fill: '#8A5A44', shine: '#B08068', back: G_CAP, bang: G_BANG0,
@@ -118,3 +118,17 @@ function charDog() {
       <ellipse cx="14" cy="-19" rx="7" ry="6.5" fill="#2E2A2A"/><path d="M15 -17 Q22 -17 23 -14 Q20 -12 15 -13Z" fill="#C98A4B"/>
       <circle cx="22.5" cy="-15" r="1.3" fill="#1A1515"/><circle cx="13" cy="-21" r="1" fill="#C98A4B"/><circle cx="14.5" cy="-20" r="1.2" fill="#fff"/><circle cx="14.7" cy="-20" r=".7" fill="#1A1515"/>`;
 }
+
+// v1.4 兩個位置（ben＝第一位、sarah＝第二位）各自是男生或女生
+const PDEF = { ben: { g: 'm', hair: 'd' }, sarah: { g: 'f', hair: 'long' } };
+const HAIR_DEF = { m: 'd', f: 'long' };
+function pOf(k) {
+  let pp = null; try { pp = db && db.people && db.people[k]; } catch (e) { }
+  const g = pp && (pp.g === 'm' || pp.g === 'f') ? pp.g : PDEF[k].g, list = g === 'm' ? HAIRS : GHAIRS;
+  let hair = pp && pp.hair;
+  if (!pp) { try { hair = k === 'ben' ? db.hair : db.hairG; } catch (e) { } }       // v1.3 舊資料
+  if (!list[hair]) hair = HAIR_DEF[g];
+  return { g, hair };
+}
+const isSolo = () => { try { return !!(db && db.solo); } catch (e) { return false; } };
+const charOf = (k, hair) => { const p = pOf(k); return p.g === 'm' ? charBen(hair || p.hair) : charSarah(hair || p.hair); };
