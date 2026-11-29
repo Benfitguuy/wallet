@@ -534,18 +534,21 @@ function editPromo(src) {
 // 朋友版：兩個人的名字存在 db.names（ben／sarah 只是內部代號）
 const defName = k => isSolo() ? '我' : (k === 'ben' ? '第一位' : '第二位');
 const NAME_DEF = { get ben() { return defName('ben'); }, get sarah() { return defName('sarah'); } };
-const nm = k => (db.names && db.names[k]) || NAME_DEF[k];
+const nm = k => { const v = db.names && db.names[k]; return v && v !== '男生' && v !== '女生' ? v : NAME_DEF[k]; };   // 舊版預設的「男生／女生」不顯示
 const slots = () => isSolo() ? ['ben'] : ['ben', 'sarah'];
 const peopleName = () => isSolo() ? '只有我' : '兩個人';
 function pickPeople(back) {
   const opts = [[false, '兩個人', ['ben', 'sarah']], [true, '只有我', ['ben']]];
   openSheet(`<div class="shead"><button class="txt" id="pp-back">‹ 返回</button><b>誰在用這個錢包？</b><span></span></div>
-    <div class="list">${opts.map(([solo, n, ks], i) => `<button class="lrow" data-pp="${i}"><span class="ppfig">${ks.map(k => `<svg viewBox="-18 -58 36 62" aria-hidden="true">${charOf(k)}</svg>`).join('')}</span><span class="lv big">${n}</span>${isSolo() === solo ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="list">${opts.map(([solo, n, ks], i) => `<button class="lrow" data-pp="${i}"><span class="lv big">${n}</span>${isSolo() === solo ? '<span class="check">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="card"><b>想要怎麼稱呼你？</b>${slots().map(k => { const v = (db.names || {})[k]; return `<label>${isSolo() ? '你的名字' : k === 'ben' ? '第一位' : '第二位'}</label><input id="pp-n-${k}" value="${esc(v && v !== '男生' && v !== '女生' ? v : '')}" placeholder="例如：小美">`; }).join('')}
+      <div class="btns"><button id="pp-save">儲存名字</button></div></div>
     <p class="hint">之後可以在 設定 › 誰在用 改。改了不會影響記過的帳。</p>`);
   $('#pp-back').onclick = back;
+  $('#pp-save').onclick = () => { db.names = db.names || {}; slots().forEach(k => { db.names[k] = $('#pp-n-' + k).value.trim(); }); save(); renderMoney(); toast('名字存好了'); };
   $('#sheet').querySelectorAll('[data-pp]').forEach(b => b.onclick = () => {
     db.solo = opts[+b.dataset.pp][0]; if (db.solo && getMe() === 'sarah') setMe('ben');
-    save(); renderMoney(); toast('改好了'); back();
+    save(); renderMoney(); toast('改好了'); pickPeople(back);
   });
 }
 const BY_NAME = { import: 'CSV 匯入', shortcut: '捷徑記帳' };
