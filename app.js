@@ -811,11 +811,11 @@ function renderIsland(net) {
     ${isSolo() ? '' : `<g class="person" id="p-sarah" transform="translate(${PPL[1]})"><g class="flip"><g class="bob b2">${charOf('sarah')}</g></g></g>`}
     <g class="uluru${(h => h >= 16 && h < 19 ? ' dusk' : '')(new Date().getHours())}" transform="translate(214,150)">
       <defs><linearGradient id="ulg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D9673A"/><stop offset=".55" stop-color="#B9472A"/><stop offset="1" stop-color="#8E3320"/></linearGradient>
-        <clipPath id="ulclip"><path d="M-44 0 C-42 -19 -26 -34 0 -34.5 C26 -35 42 -19 44 0Z"/></clipPath></defs>
+        <clipPath id="ulclip"><path d="M-45 0 L-42.5 -17 Q-40.5 -28 -30 -29.5 L30 -29.5 Q40.5 -28 42.5 -17 L45 0Z"/></clipPath></defs>
       <ellipse cx="0" cy="1.5" rx="50" ry="5.5" fill="#B5793F" opacity=".45"/>
-      <path d="M-44 0 C-42 -19 -26 -34 0 -34.5 C26 -35 42 -19 44 0Z" fill="url(#ulg)"/>
+      <path d="M-45 0 L-42.5 -17 Q-40.5 -28 -30 -29.5 L30 -29.5 Q40.5 -28 42.5 -17 L45 0Z" fill="url(#ulg)"/>
       <g clip-path="url(#ulclip)">${Array.from({ length: 17 }, (_, k) => -40 + k * 5).map((x, k) => `<path d="M${x} 1 Q${x - 1.4} -16 ${x + 1} -37" stroke="#6E2414" stroke-width="${k % 3 ? 1.5 : 2.4}" fill="none" opacity=".5"/><path d="M${x + 2.2} 1 Q${x + 1} -16 ${x + 3} -37" stroke="#EE8A55" stroke-width=".9" fill="none" opacity="${x < 0 ? .55 : .25}"/>`).join('')}
-        <path d="M-34 -18 C-26 -29 -14 -33.5 0 -33.8 C14 -34 24 -30 30 -24" stroke="#F6A46C" stroke-width="2.4" fill="none" opacity=".8"/>
+        <path d="M-40 -20 Q-38 -28 -29 -29 L29 -29" stroke="#F6A46C" stroke-width="2.4" fill="none" opacity=".8"/>
         <rect x="-46" y="-4.5" width="92" height="5" fill="#5E1E10" opacity=".35"/>
         <ellipse cx="-22" cy="-6" rx="2.6" ry="1.6" fill="#4E170C" opacity=".6"/><ellipse cx="9" cy="-9" rx="2" ry="1.3" fill="#4E170C" opacity=".5"/><ellipse cx="26" cy="-5" rx="2.2" ry="1.4" fill="#4E170C" opacity=".5"/></g>
       ${[[-46, 4, 1.2], [-30, 6, .9], [36, 5, 1.1], [48, 3, .8]].map(([x, y, s]) => `<g class="ush" transform="translate(${x},${y}) scale(${s})"><path d="M0 0 L0 -5" stroke="#5A4A30" stroke-width="1"/><ellipse cy="-6.5" rx="5" ry="3.4" fill="#8E9A4E"/><ellipse cx="-1.5" cy="-7.8" rx="2.4" ry="1.6" fill="#AEB868"/></g>`).join('')}
