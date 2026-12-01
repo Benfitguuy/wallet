@@ -26,7 +26,38 @@ function autoEarned(p) {
     .sort((a, b) => a.x.date < b.x.date ? 1 : -1);
   return { rows, total: rows.reduce((t, z) => t + z.pts, 0) };
 }
-const ptsBal = p => Math.round(((p.init || 0) + (p.log || []).reduce((s, l) => s + l.value, 0) + autoEarned(p).total) * 10) / 10;
+const ptsBase = p => (p.init || 0) + (p.log || []).reduce((s, l) => s + l.value, 0) + autoEarned(p).total;
+// v3.23 自動轉換：p.conv = { on, to, from, get, since }。從 since 那天起，點數一到 from 就扣 from、對方加 get（照日期順序算）
+function convRows(p) {
+  const c = p.conv; if (!c || !c.on || !(c.from > 0) || !(c.get > 0) || c.to === p.id || !progOf(c.to)) return [];
+  const today = ymd(new Date()), since = c.since || today;
+  let bal = p.init || 0; const later = [], rows = [];
+  (p.log || []).map(l => ({ d: l.date, v: l.value, c: l.src === 'conv' })).concat(autoEarned(p).rows.map(z => ({ d: z.x.date, v: z.pts })))
+    .forEach(e => e.d < since || e.c ? bal += e.v : later.push(e));
+  const take = d => { while (bal >= c.from - 1e-9) { bal -= c.from; rows.push({ date: d, out: c.from, inn: c.get }); } };
+  take(since);
+  later.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).forEach(e => { if (e.d > today) return; bal += e.v; take(e.d); });
+  return rows;
+}
+const convIn = p => PTS().reduce((t, s) => t + (s.conv && s.conv.to === p.id ? convRows(s).length * s.conv.get : 0), 0);
+const ptsBal = p => Math.round((ptsBase(p) - convRows(p).reduce((t, r) => t + r.out, 0) + convIn(p)) * 10) / 10;
+function freezeConv(p) {          // 關掉／改設定前：把已經換過的寫成真的紀錄（兩邊各一筆），之後重新從今天算
+  const t = progOf((p.conv || {}).to);
+  convRows(p).forEach(r => {
+    p.log.push({ id: uid(), date: r.date, value: -r.out, src: 'conv', note: '自動轉換 → ' + (t ? t.airline : '') });
+    if (t) (t.log || (t.log = [])).push({ id: uid(), date: r.date, value: r.inn, src: 'conv', note: '自動轉換 ← ' + p.airline });
+  });
+}
+function convSec(p) {
+  const c = p.conv && p.conv.on && progOf(p.conv.to) ? p.conv : null, t = c && progOf(c.to);
+  const rows = convRows(p).map(r => ({ date: r.date, v: -r.out, t: '自動轉換 → ' + t.airline }))
+    .concat(PTS().filter(s => s.conv && s.conv.to === p.id).flatMap(s => convRows(s).map(r => ({ date: r.date, v: r.inn, t: '自動轉換 ← ' + s.airline }))))
+    .sort((a, b) => a.date < b.date ? 1 : -1);
+  if (!c && !rows.length) return '';
+  return `<div class="sec acc-sec"><span>🔁 自動轉換${c ? `（每 ${num1(c.from)} 點換 ${esc(t.airline)} ${num1(c.get)} 點）` : ''}</span></div>
+    <div class="list">${rows.length ? rows.map(z => `<div class="lrow"><span class="lv big">${esc(z.t)}<small>${z.date}</small></span><b class="${z.v < 0 ? 'neg' : 'pos'}">${z.v > 0 ? '+' : ''}${num1(z.v)}</b></div>`).join('')
+      : `<p class="empty" style="padding:10px 12px">還沒累積到 ${num1(c.from)} 點，到了就會自動換。</p>`}</div>`;
+}
 function expensePointsHint(f) {          // 記錄時：這筆會累積哪些點數
   const amt = parseFloat(f.amount); if (f.type !== 'expense' || !(amt > 0)) return '';
   const hits = PTS().filter(p => p.rule && p.rule.on && p.rule.rate > 0 && ruleMatch(p.rule, { ...f, type: 'expense' }) && f.date >= (p.rule.since || '0000'))
@@ -59,7 +90,7 @@ function renderPts() {
     const last = (p.log || []).slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
     return `<button class="pcard" data-prog="${p.id}"><span class="pc-top"><span class="pc-ic">${/rewards|flybuys|超市|woolworths|coles/i.test(p.airline) ? '🛒' : '✈️'}</span><span class="pc-n">${esc(p.airline)}${p.member ? `<small>會員 ${esc(p.member)}</small>` : ''}</span><span class="chev">›</span></span>
       <b class="pc-bal">${num1(ptsBal(p))}<small> 點</small></b>
-      ${p.rule && p.rule.on ? `<small class="pc-last">🎯 消費自動累積 ${num1(autoEarned(p).total)} 點</small>` : ''}<small class="pc-last">${last ? `最近：${last.date}　${last.value > 0 ? '+' : ''}${num1(last.value)}　${esc(srcName(last))}` : '還沒有紀錄'}</small></button>`;
+      ${p.rule && p.rule.on ? `<small class="pc-last">🎯 消費自動累積 ${num1(autoEarned(p).total)} 點</small>` : ''}${p.conv && p.conv.on && progOf(p.conv.to) ? `<small class="pc-last">🔁 自動換 ${esc(progOf(p.conv.to).airline)}・已換 ${num1(convRows(p).reduce((t, r) => t + r.out, 0))} 點</small>` : ''}<small class="pc-last">${last ? `最近：${last.date}　${last.value > 0 ? '+' : ''}${num1(last.value)}　${esc(srcName(last))}` : '還沒有紀錄'}</small></button>`;
   }).join('');
   if (!list.length) h = '<div class="card"><p class="empty" style="margin:0">還沒有點數帳戶。按右上角「＋ 新增點數帳戶」，輸入現在有幾點就好。<br>信用卡的里程回饋、保險活動送的點數，都可以直接存進來。</p></div>';
   const uses = list.flatMap(p => (p.log || []).filter(l => l.value < 0).map(l => ({ p, l }))).sort((a, b) => a.l.date < b.l.date ? 1 : -1);
@@ -82,6 +113,7 @@ function srcName(l) {
   if (l.src === 'card') { const a = db.accounts.find(z => (z.rebates || []).some(r => r.id === l.reb)); return (a ? a.name + ' ' : '') + '信用卡回饋' + (l.note ? '・' + l.note : ''); }
   if (l.src === 'ins') { const i = INS().find(z => z.id === l.ins); return '保險活動' + (i ? '・' + i.name : ''); }
   if (l.src === 'promo') { const pr = PROMOS().find(z => z.id === l.promo); return '超市活動' + (pr ? '・' + pr.title : ''); }
+  if (l.src === 'conv') return l.note || '自動轉換';
   if (l.value < 0) return l.use || l.note || '使用點數';
   return l.note || '手動加點';
 }
@@ -99,6 +131,7 @@ function openProg(p) {
       return `<div class="sec acc-sec"><span>🎯 消費自動累積（共 ${num1(a.total)} 點・本月 ${num1(m.reduce((t, z) => t + z.pts, 0))} 點）</span></div>
       <div class="list">${a.rows.length ? a.rows.slice(0, 30).map(z => `<div class="lrow"><span class="lv big">${esc(z.x.merchant || catInfo(z.x.cat).name)}<small>${z.x.date}・消費 ${money(z.x.amount)}</small></span><b class="pos">+${num1(z.pts)}</b></div>`).join('')
         : `<p class="empty" style="padding:10px 12px">${p.rule.since} 之後還沒有符合的消費。記帳時商家寫「${esc((p.rule.kw || '').split(/[,，]/)[0] || '…')}」就會算進來。</p>`}</div>`; })()}
+    ${convSec(p)}
     <div class="sec acc-sec"><span>累積紀錄</span></div>
     <div class="list">${earn.length ? earn.map(row).join('') : '<p class="empty" style="padding:10px 12px">賺到的點數記在這裡。信用卡回饋和保險活動存進來的也會出現。</p>'}</div>
     <p class="hint">從信用卡或保險存進來的紀錄，要到那張卡或那張保單裡修改。</p>`);
@@ -123,10 +156,18 @@ function editProg(p) {
       <label>或是這個分類</label><select id="e-cat">${ruleCatOpts(v.rule || {})}</select>
       <label>從哪一天開始算</label><input id="e-since" type="date" value="${(v.rule && v.rule.since) || ymd(new Date())}">
       <p class="hint">記帳時商家寫對，點數就會自動加上（每筆照金額無條件捨去）。只是估算，實際以會員 App 為準。</p></div>
+    ${(() => { const cv = v.conv || {}, others = PTS().filter(z => z !== p), cur = cv.to || (others.find(z => /qantas/i.test(z.airline)) || others[0] || {}).id;
+      return `<div class="fsec">自動換成其他點數</div>
+    <label class="check"><input type="checkbox" id="e-cv"${cv.on ? ' checked' : ''}> 🔁 自動換成其他點數（例如 Everyday Rewards 每 2000 點換 Qantas 1000 點）</label>
+    <div id="e-conv">${others.length ? `<label>換到哪個帳戶</label><select id="e-cvto">${others.map(z => `<option value="${z.id}"${z.id === cur ? ' selected' : ''}>${esc(z.airline)}</option>`).join('')}</select>`
+      : '<p class="hint">先新增要換過去的點數帳戶（例如 Qantas），再回來打開這個。</p>'}
+      <div class="inl"><span>每</span><input id="e-cvf" type="number" inputmode="numeric" value="${cv.from || 2000}"><span>點換</span><input id="e-cvg" type="number" inputmode="numeric" value="${cv.get || 1000}"><span>點</span></div>
+      <p class="hint">點數一累積到這個數字，就自動扣掉、加到另一個帳戶，兩邊都會有一筆「自動轉換」。從打開這天開始算，以前的不會回頭換。</p></div>`; })()}
     <p class="hint">改「現在有幾點」不會動到下面的紀錄，只會把起始點數調整到對。</p>
     <p class="err" id="e-err"></p>
     ${isNew ? '' : '<div class="btns"><button class="danger" id="e-del">刪除這個航空公司</button></div>'}`);
   const paintRule = () => $('#e-rule').hidden = !$('#e-on').checked; paintRule(); $('#e-on').onchange = paintRule;
+  const paintCv = () => $('#e-conv').hidden = !$('#e-cv').checked; paintCv(); $('#e-cv').onchange = paintCv;
   $('#e-cancel').onclick = () => isNew ? (closeSheet(), renderMoney()) : openProg(p);
   $('#e-save').onclick = () => {
     const airline = $('#e-air').value.trim(), bal = parseFloat($('#e-bal').value) || 0;
@@ -135,12 +176,18 @@ function editProg(p) {
     prog.airline = airline; prog.member = $('#e-mem').value.trim();
     const [rc, rs] = $('#e-cat').value.split('|');
     prog.rule = { on: $('#e-on').checked, rate: parseFloat($('#e-rate').value) || 0, kw: $('#e-kw').value.trim(), cat: rc || '', sub: rs || '', since: $('#e-since').value || ymd(new Date()) };
+    { const old = prog.conv || {}, to = $('#e-cvto') ? $('#e-cvto').value : '', on = $('#e-cv').checked && !!to,
+        from = parseFloat($('#e-cvf').value) || 2000, get = parseFloat($('#e-cvg').value) || 1000;
+      const same = old.on && on && old.to === to && old.from === from && old.get === get;
+      if (old.on && !same) freezeConv(prog);
+      prog.conv = { on, to: on ? to : (old.to || ''), from, get, since: same ? old.since : (on ? ymd(new Date()) : '') }; }
     prog.init = Math.round((bal - (ptsBal(prog) - (prog.init || 0))) * 10) / 10;
     if (isNew) PTS().push(prog);
     save(); toast('已儲存'); openProg(prog);
   };
   if (!isNew) $('#e-del').onclick = () => {
     if (!confirmDel('刪除後這個航空公司的點數紀錄都會不見，確定嗎？')) return;
+    PTS().filter(z => z !== p && z.conv && z.conv.on && z.conv.to === p.id).forEach(z => { freezeConv(z); z.conv.on = false; });
     db.points = PTS().filter(z => z !== p);
     db.accounts.forEach(a => (a.plans || []).forEach(q => { if (q.prog === p.id) q.prog = ''; }));
     save(); closeSheet(); renderMoney(); toast('已刪除');
@@ -321,7 +368,7 @@ function manageCats(kind) {
   const list = catsOf(kind);
   openSheet(`<div class="shead"><button class="txt" id="m-close">完成</button><b>${kind === 'income' ? '收入' : '支出'}分類</b><button class="txt strong" id="m-add">＋ 新增</button></div>
     <div class="flower-strip">${FLOWERS(9, 36)}</div>
-    <div class="list">${list.map((c, n) => `<div class="lrow catm"><button class="cm-main" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}<small>${c.subs.length ? c.subs.length + ' 個子項目・' : ''}${used(c.k)} 筆</small></span></button>
+    <div class="list">${list.map((c, n) => `<div class="lrow catm"><button class="cm-main" data-k="${c.k}">${catIcon(c.k)}<span class="lv big">${esc(c.name)}<small>${c.subs.length ? c.subs.length + ' 個子項目・' : ''}${used(c.k)} 筆${bizOn && c.biz ? '・💼 工作室' : ''}</small></span></button>
       <span class="cm-grip" aria-hidden="true">≡</span></div>`).join('')}</div>
     <p class="hint">🌷 點分類可以改名字、圖示、顏色、子項目。<b>久按一下再上下拖</b>可以排順序（記錄時照這個順序）。</p>`);
   $('#m-close').onclick = () => { closeSheet(); renderMoney(); };
@@ -348,8 +395,8 @@ function manageCats(kind) {
 }
 function editCat(kind, c) {
   const isNew = !c;
-  const v = c ? { name: c.name, icon: c.icon, color: c.color, subs: c.subs.map(s => ({ ...s })) } : { name: '', icon: '🏷️', color: CAT_COLORS[0], subs: [] };
-  const read = () => { if (!$('#c-name')) return; v.name = $('#c-name').value.trim();
+  const v = c ? { name: c.name, icon: c.icon, color: c.color, biz: !!c.biz, subs: c.subs.map(s => ({ ...s })) } : { name: '', icon: '🏷️', color: CAT_COLORS[0], biz: false, subs: [] };
+  const read = () => { if (!$('#c-name')) return; v.name = $('#c-name').value.trim(); if ($('#c-biz')) v.biz = $('#c-biz').checked;
     const ic = $('#c-icon').value.trim(); if (ic) v.icon = [...ic].slice(0, 2).join('');
     v.subs = [...$('#sheet').querySelectorAll('.subr input')].map(i => ({ k: i.dataset.k || uid(), name: i.value.trim() })); };
   const draw = () => {
@@ -359,6 +406,7 @@ function editCat(kind, c) {
       <label>圖示（點一個，或在右邊貼任何表情符號）</label>
       <div class="icongrid">${CAT_ICONS.map(i => `<button type="button" class="${i === v.icon ? 'on' : ''}">${i}</button>`).join('')}<input id="c-icon" class="iconin" value="" placeholder="貼上"></div>
       <label>顏色</label><div class="colors">${CAT_COLORS.map(col => `<button type="button" data-c="${col}" class="${col === v.color ? 'on' : ''}" style="background:${col}"></button>`).join('')}</div>
+      ${bizOn ? `<label class="check"><input type="checkbox" id="c-biz"${v.biz ? ' checked' : ''}> 💼 工作室的分類（統計時算在工作室，不算家裡）</label>` : ''}
       <div class="fsec">子項目 <button class="txt strong" id="c-addsub" type="button">＋ 新增子項目</button></div>
       ${v.subs.map((s, n) => `<div class="rider subr"><input data-k="${s.k}" value="${esc(s.name)}" placeholder="子項目名稱"><span></span><button type="button" class="r-x" data-n="${n}" aria-label="刪除">✕</button></div>`).join('')
         || '<p class="hint" style="margin-top:0">沒有子項目也可以。</p>'}
@@ -373,11 +421,11 @@ function editCat(kind, c) {
       read(); if (!v.name) return $('#c-err').textContent = '請寫名稱';
       if (catsOf(kind).some(z => z.name === v.name && z !== c)) return $('#c-err').textContent = '已經有同名的分類';
       const subs = v.subs.filter(s => s.name);
-      if (isNew) db.cats.push({ k: 'c_' + uid(), kind, name: v.name, icon: v.icon, color: v.color, subs });
+      if (isNew) db.cats.push({ k: 'c_' + uid(), kind, name: v.name, icon: v.icon, color: v.color, subs, biz: v.biz });
       else {
         const gone = c.subs.filter(s => !subs.some(z => z.k === s.k)).map(s => s.k);       // 刪掉的子項目：那幾筆只留大分類
         db.expenses.forEach(x => { if (x.cat === c.k && gone.includes(x.sub)) x.sub = ''; });
-        Object.assign(c, { name: v.name, icon: v.icon, color: v.color, subs });
+        Object.assign(c, { name: v.name, icon: v.icon, color: v.color, subs, biz: v.biz });
       }
       save(); toast('已儲存'); manageCats(kind);
     };
@@ -763,10 +811,11 @@ const projInfo = id => PROJS().find(p => p.id === id) || PROJS().find(p => p.id 
 const projOf = x => x.proj && PROJS().some(p => p.id === x.proj) ? x.proj : PROJ_DAILY;
 let statProj = '';
 function statRows(list, kind) {               // 統計用：每一筆攤成 { cat, sub, acct, proj, amount }
-  const out = [];
+  const out = [], ob = statOwn === 'biz', own = c => !bizOn || catBiz(c) === ob;   // v3.27 只算家裡或工作室的分類（v3.28 沒打開就全部算）
   for (const x of list) {
     if (txType(x) !== kind || (statProj && projOf(x) !== statProj)) continue;
-    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
+    if (kind !== 'expense' && !own(x.cat)) continue;
+    if (kind === 'expense') { let first = true; for (const p of expParts(x)) if (p.amount > 0 && own(p.cat)) { out.push({ ...p, acct: x.acct || '_none', proj: projOf(x), first }); first = false; } }
     else if (hv(x) > 0) out.push({ cat: x.cat, sub: x.sub, acct: x.acct, proj: projOf(x), amount: hv(x), first: true });
   }
   return out;
@@ -817,6 +866,9 @@ function xrowHtml(x) {
   const sub = t === 'transfer' ? `${esc(acctName(x.acct) || '?')} → ${esc(acctName(x.toAcct) || '?')}`
     : [multi ? x.splits.map(s => catInfo(s.cat).name + (subName(s.cat, s.sub) ? '・' + subName(s.cat, s.sub) : '') + ' ' + moneyC(s.amt, x.cur || HOME)).join('・') : sn ? c.name + '・' + sn : '',
       x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note && x.merchant ? x.merchant : ''].filter(Boolean).map(esc).join('・');
+  const plain = (t === 'expense' || t === 'income') && !multi;   // v3.25
+  const sub2 = plain ? [x.merchant, x.owedTo ? x.owedTo + ' 先付' : acctName(x.acct), x.note].filter(Boolean).map(esc).join('　') : sub;
+  const ttl = plain ? c.name + (sn ? '・' + sn : '') : (x.note || x.merchant || sn || c.name);
   const tags = [];
   if (x.inst) tags.push(`分期 ${x.inst.k}/${x.inst.n}`);
   if (x.share && x.share.length) tags.push(myAmt(x) > 0 ? '分帳' : '代墊');
@@ -826,7 +878,7 @@ function xrowHtml(x) {
   const amt = t === 'expense' && full && mine <= 0 ? `<b>${money(x.amount)}</b>`
     : `<b class="${t === 'income' ? 'pos' : t === 'expense' ? 'neg' : ''}">${t === 'income' ? '+' : t === 'expense' ? '-' : t === 'adjust' ? (x.amount >= 0 ? '+' : '-') : ''}${money(t === 'expense' ? mine : x.amount).replace('-', '')}${full && mine > 0 ? `<small class="tot">總額 ${money(x.amount)}</small>` : ''}</b>`;
   return `<button class="xrow${t === 'adjust' ? ' adj' : ''}${x.date > today ? ' future' : ''}" data-id="${x.id}">${multi ? '<span class="ci" style="background:#EFE9DD">🧩</span>' : catIcon(t === 'transfer' || t === 'adjust' ? t : x.cat)}
-    <span class="xt"><span class="xtn">${esc(x.note || x.merchant || sn || c.name)}${byTag(x)}${tags.map(g => `<em class="xtag">${esc(g)}</em>`).join('')}${x.rc ? '<em class="xtag rc">✓ 已對帳</em>' : ''}</span>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="xt"><span class="xtn">${esc(ttl)}${byTag(x)}${tags.map(g => `<em class="xtag">${esc(g)}</em>`).join('')}${x.rc ? '<em class="xtag rc">✓ 已對帳</em>' : ''}</span>${sub2 ? `<small>${sub2}</small>` : ''}</span>
     ${fxAmt(x, amt)}</button>`;
 }
 function openTx(x) { const t = txType(x); if (t === 'adjust') openAdjust(x); else if (t === 'debt') openDebt(x); else openExpense(x); }
@@ -882,7 +934,7 @@ function openExpense(x) {
     const fee = +f.inst.fee || 0;
     const tac = f.type === 'transfer' && f.toAcct ? acur(f.toAcct) : '';
     openSheet(`
-      <div class="shead"><button class="txt" id="x-cancel">取消</button><b>${isNew ? '新增一筆記錄' : '修改這筆'}</b>${locked ? '<span class="muted">🔒</span>' : '<button class="txt strong" id="x-save">儲存</button>'}</div>
+      <div class="shead"><button class="txt" id="x-cancel">取消</button><b>${isNew ? '新增一筆記錄' : '修改這筆'}</b>${locked ? '<span class="muted">🔒</span>' : isNew ? '<button class="txt strong" id="x-save">儲存</button>' : '<button class="txt deltxt" id="x-del">刪除</button>'}</div>
       ${locked ? `<div class="lockbar">🔒 這筆已經對帳，先鎖住了。<button class="txt strong" id="x-unlock">解除鎖定</button></div>` : ''}
       <div class="seg seg3 ttype">${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']].map(([k, n]) =>
         `<button type="button" data-t="${k}" class="${k === f.type ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -910,7 +962,7 @@ function openExpense(x) {
       <p class="hint pos" id="x-pts">${expensePointsHint(f)}</p>
       ${db.accounts.length ? '' : '<p class="hint">還沒有帳戶的話，先到「帳戶」新增，餘額才會自動加減。</p>'}
       <p class="err" id="x-err"></p>
-      ${isNew ? '' : `<p class="hint">${byOf(first) ? '📝 ' + BY_NAME[byOf(first)] : '📝 以前記的（沒有標是誰）'}${grp ? `・分期第 ${x.inst.k}/${x.inst.n} 期（改的是整組）` : ''}</p>${locked ? '' : `<div class="btns"><button class="danger" id="x-del">${grp ? `刪除全部 ${grp.length} 期` : '刪除這筆'}</button></div>`}`}`);
+      ${isNew ? '' : `<p class="hint">${byOf(first) ? '📝 ' + BY_NAME[byOf(first)] : '📝 以前記的（沒有標是誰）'}${grp ? `・分期第 ${x.inst.k}/${x.inst.n} 期（改的是整組）` : ''}</p>${locked ? '' : `<div class="btns"><button class="savebig" id="x-save">儲存</button></div>`}`}`);
     const keep = () => { if (!$('#x-amt')) return; f.amount = $('#x-amt').value; f.date = $('#x-date').value; f.note = $('#x-note').value; if ($('#x-merchant')) f.merchant = $('#x-merchant').value; if ($('#x-toamt')) f.toAmt = $('#x-toamt').value; };
     const go = fn => () => { keep(); fn(); };
     ['#x-amt', '#x-merchant', '#x-date', '#x-note'].forEach(s => { if ($(s)) $(s).addEventListener('input', () => { keep(); $('#x-pts').innerHTML = expensePointsHint(f); }); });
@@ -993,7 +1045,7 @@ function openExpense(x) {
       save(); closeSheet(); moneyMonth = data.date.slice(0, 7); renderMoney(); toast(n > 1 ? `記好了，分 ${n} 期` : '記好了');
     };
     if ($('#x-del')) $('#x-del').onclick = () => {
-      $('#x-del').outerHTML = `<button class="danger" id="x-del2">確定刪除${grp ? `（${grp.length} 期全部）` : ''}</button>`;
+      $('#x-del').outerHTML = `<button class="txt deltxt" id="x-del2">確定刪除${grp ? `（${grp.length} 期）` : ''}</button>`;
       $('#x-del2').onclick = () => { db.expenses = db.expenses.filter(z => !oldIds.has(z.id)); if (hadPhoto) photoDel(first.id); save(); closeSheet(); renderMoney(); toast('已刪除'); };
     };
   };
@@ -1203,6 +1255,10 @@ function editProject(p, saved, back) {
 // ---- 統計頁：專案篩選、依專案＋預算 ----
 function statExtras() {
   const sel = $('#st-proj'); if (!sel) return;
+  const subMode = statBy === 'sub';   // v3.26 訂閱：不用支出／收入和專案篩選
+  document.querySelector('.st-own').style.display = bizOn ? '' : 'none';   // v3.28
+  document.querySelector('.st-kind').style.display = subMode ? 'none' : ''; document.querySelector('.projbar').style.display = subMode ? 'none' : '';
+  if (subMode) return renderSubs();
   if (statProj && !PROJS().some(p => p.id === statProj)) statProj = '';
   sel.innerHTML = `<option value="">全部專案</option>` + PROJS().map(p => `<option value="${p.id}"${p.id === statProj ? ' selected' : ''}>${p.icon || '📁'} ${esc(p.name)}</option>`).join('');
   sel.onchange = () => { statProj = sel.value; renderMoney(); };
@@ -2131,3 +2187,99 @@ function openPay(a, back) {
     save(); toast('已繳款'); (back || closeSheet)();
   };
 }
+
+// ==== v3.26 訂閱（統計頁「訂閱」）：db.subs = [{ id, name, amount, cycle: 'm'|'y', mon, day, acct }]。只是清單：扣款日不記帳、不提醒 ====
+const SUBS = () => db.subs || (db.subs = []);
+const subMonthly = s => s.cycle === 'y' ? (+s.amount || 0) / 12 : (+s.amount || 0);
+const subWhen = s => s.cycle === 'y' ? `每年 ${s.mon} 月 ${s.day} 號` : `每月 ${s.day} 號`;
+function renderSubs() {
+  const sbz = bizOn && statOwn === 'biz', ck = sbz ? 'biznet' : 'net';   // v3.29 工作室看公司的訂閱和「公司網路訂閱」
+  const subs = SUBS().filter(s => !bizOn || !!s.biz === sbz).sort((a, b) => (a.cycle === b.cycle ? 0 : a.cycle === 'y' ? 1 : -1) || (+a.mon || 0) - (+b.mon || 0) || +a.day - +b.day);
+  const tot = subs.reduce((t, s) => t + subMonthly(s), 0);
+  const cat = (db.cats || []).find(c => c.k === ck);
+  const g = {}; let n = 0;
+  const ownOk = !cat || !bizOn || catBiz(ck) === sbz;   // v3.27
+  if (cat && ownOk) for (const x of db.expenses) if (x.date.slice(0, 7) === moneyMonth && txType(x) === 'expense')
+    for (const p of expParts(x)) if (p.cat === ck && p.amount > 0) { const sn = subName(ck, p.sub) || '（沒選子項目）'; g[sn] = (g[sn] || 0) + p.amount; n += p.amount; }
+  const mm = +moneyMonth.slice(5, 7), when = moneyMonth === ymd(new Date()).slice(0, 7) ? '這個月' : mm + ' 月';
+  $('#money-stat-body').innerHTML = `<div class="sec">我的訂閱</div>
+    ${subs.length ? subs.map(s => `<button class="srow" data-sub="${s.id}"><span class="sl"><b>${esc(s.name)}</b><small>${subWhen(s)}${s.acct && acctName(s.acct) ? '・' + esc(acctName(s.acct)) : ''}</small></span><b>${money(+s.amount || 0)}${s.cycle === 'y' ? '<small>／年</small>' : ''}</b></button>`).join('')
+      : '<p class="empty">還沒有訂閱，按下面「＋ 新增訂閱」加第一個</p>'}
+    ${subs.length ? `<div class="card subtot"><span>每月合計</span><b>${money(tot)}</b></div>${subs.some(s => s.cycle === 'y') ? '<p class="hint">每年扣一次的，用金額 ÷ 12 算進每月合計。</p>' : ''}` : ''}
+    <div class="btns"><button id="sb-new">＋ 新增訂閱</button></div>
+    <div class="sec">${when}實際花的${cat ? `（${esc(cat.name)}）` : ''}</div>
+    ${!cat ? `<p class="empty">找不到「${sbz ? '公司網路訂閱' : '網路訂閱 / 手機網費'}」這個分類</p>` : !ownOk ? `<p class="empty">這個分類算${catBiz('net') ? '💼 工作室' : '🏠 家裡'}的，切到那邊才看得到</p>`
+      : n ? Object.entries(g).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="srank"><span class="sl">${esc(k)}</span><b>${money(v)}</b></div>`).join('') + `<div class="card subtot"><span>合計</span><b>${money(n)}</b></div>`
+      : `<p class="empty">${when}這個分類還沒有記帳</p>`}`;
+  $('#money-stat-body').querySelectorAll('[data-sub]').forEach(b => b.onclick = () => editSub(SUBS().find(s => s.id === b.dataset.sub)));
+  $('#sb-new').onclick = () => editSub(null);
+}
+function editSub(s) {
+  const isNew = !s, td = new Date(), v = { name: '', amount: '', cycle: 'm', mon: td.getMonth() + 1, day: td.getDate(), acct: '', ...(s || {}) };
+  const nums = (a, b, cur) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(i => `<option value="${i}"${+cur === i ? ' selected' : ''}>${i}</option>`).join('');
+  openSheet(`<div class="shead"><button class="txt" id="sb-cancel">取消</button><b>${isNew ? '新增訂閱' : '修改訂閱'}</b><button class="txt strong" id="sb-save">儲存</button></div>
+    <label>名字</label><input id="sb-name" value="${esc(v.name)}" placeholder="例如：Netflix">
+    <label>金額（NT$）</label><input id="sb-amt" type="number" inputmode="decimal" step="any" class="big" value="${v.amount}" placeholder="0">
+    <label>多久扣一次</label><select id="sb-cyc"><option value="m"${v.cycle !== 'y' ? ' selected' : ''}>每月</option><option value="y"${v.cycle === 'y' ? ' selected' : ''}>每年</option></select>
+    <div id="sb-monw"><label>幾月扣款</label><select id="sb-mon">${nums(1, 12, v.mon)}</select></div>
+    <label>幾號扣款</label><select id="sb-day">${nums(1, 31, v.day)}</select>
+    ${bizOn ? `<label>算誰的</label><select id="sb-own"><option value="home">🏠 家裡</option><option value="biz"${(s ? s.biz : statOwn === 'biz') ? ' selected' : ''}>💼 工作室</option></select>` : ''}
+    <label>從哪個帳戶扣（可不填）</label><select id="sb-acct"><option value="">不填</option>${db.accounts.map(a => `<option value="${a.id}"${a.id === v.acct ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+    <p class="err" id="sb-err"></p>
+    ${isNew ? '' : '<div class="btns"><button class="danger" id="sb-del">刪除這個訂閱</button></div>'}`);
+  const back = () => { closeSheet(); renderMoney(); };
+  const paint = () => $('#sb-monw').hidden = $('#sb-cyc').value !== 'y'; paint(); $('#sb-cyc').onchange = paint;
+  $('#sb-cancel').onclick = back;
+  $('#sb-save').onclick = () => {
+    const name = $('#sb-name').value.trim(), amount = parseFloat($('#sb-amt').value);
+    if (!name) return $('#sb-err').textContent = '請寫訂閱的名字';
+    if (!(amount > 0)) return $('#sb-err').textContent = '請寫金額';
+    const o = { name, amount: Math.round(amount * 100) / 100, cycle: $('#sb-cyc').value, mon: +$('#sb-mon').value, day: +$('#sb-day').value, acct: $('#sb-acct').value, biz: $('#sb-own') ? $('#sb-own').value === 'biz' : !!(s && s.biz) };
+    if (isNew) SUBS().push({ id: uid(), ...o }); else Object.assign(s, o);
+    save(); toast('已儲存'); back();
+  };
+  if (!isNew) $('#sb-del').onclick = e => {
+    if (!e.target.dataset.warned) { e.target.dataset.warned = 1; e.target.textContent = '確定刪除？再按一次'; return; }
+    db.subs = SUBS().filter(z => z !== s); save(); toast('已刪除'); back();
+  };
+}
+
+// ==== v3.27 家裡／工作室：分類的 biz 開關決定這筆算誰的（一筆多分類就每一行各自算） ====
+const catBiz = k => !!((db.cats || []).find(c => c.k === k) || {}).biz;
+function ownSum(list) {                         // 統計頁最上面的支出／收入／結餘，只算家裡或工作室（v3.28 沒打開＝跟以前一樣全部算）
+  bizCheck();
+  const ob = statOwn === 'biz'; let out = 0, inc = 0;
+  for (const x of list) {
+    const t = txType(x);
+    if (t === 'expense') { if (!bizOn) out += myAmt(x); else for (const p of expParts(x)) if (catBiz(p.cat) === ob) out += p.amount; }
+    else if (t === 'income' && (!bizOn || catBiz(x.cat) === ob)) inc += myAmt(x);
+  }
+  return `<div class="card"><div class="mgrid2"><div><span>${!bizOn ? '' : ob ? '💼 工作室' : '🏠 家裡'}支出</span><b class="neg">${money(out)}</b></div><div><span>收入</span><b class="pos">${money(inc)}</b></div></div>
+    <div class="mbal"><span>結餘</span><b class="${inc - out >= 0 ? 'pos' : 'neg'}">${inc - out >= 0 ? '+' : ''}${money(inc - out)}</b></div></div>`;
+}
+
+// ==== v3.28 工作室功能只給 Sarah＋Ben 的帳號（登入 Email 的 SHA-256；不寫明文） ====
+const BIZ_HASH = '87fd7fac185a931ec66d400b50daa8568445421503344b4b60bd637279b346e9';
+let bizOn = false, bizEm = null;
+function bizCheck() {
+  let em = ''; try { em = ((typeof SY !== 'undefined' && SY.st().sess) || {}).email || ''; } catch (e) { }
+  em = em.trim().toLowerCase();
+  if (em === bizEm) return; bizEm = em;
+  if (!em || !(window.crypto && crypto.subtle)) { if (bizOn) { bizOn = false; renderMoney(); } return; }
+  crypto.subtle.digest('SHA-256', new TextEncoder().encode(em)).then(b => {
+    const on = [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') === BIZ_HASH;
+    if (on) bizMigrate();
+    if (on !== bizOn) { bizOn = on; renderMoney(); }
+  }).catch(() => { });
+}
+function bizMigrate() {                           // 工作室分類：「工作」算工作室，新增「員工薪水」「員工教育費」（固定代號，兩支手機都加也不會重複）
+  if (!db.cats || db.bizv >= 2) return;
+  if (!db.bizv) { const w = db.cats.find(c => c.k === 'work'); if (w) w.biz = true; }
+  [['staffpay', '👥', '員工薪水'], ['stafftrain', '🎓', '員工教育費']].forEach(([k, icon, name]) => {
+    if (!db.cats.some(c => c.k === k || (c.kind === 'expense' && c.name === name))) db.cats.push({ k, icon, name, color: '#E2E8EE', kind: 'expense', subs: [], biz: true }); });
+  if (!db.cats.some(c => c.k === 'biznet'))        // v3.29
+    db.cats.push({ k: 'biznet', icon: '💼', name: '公司網路訂閱', color: '#DFEEDD', kind: 'expense', biz: true,
+      subs: [{ k: 'biznet_phone', name: '手機' }, { k: 'biznet_net', name: '網路' }, { k: 'biznet_stream', name: '串流訂閱' }] });
+  db.bizv = 2; save();
+}
+setTimeout(bizCheck, 300); setInterval(bizCheck, 5000);   // 登入／登出後幾秒內會跟著變
