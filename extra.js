@@ -157,8 +157,8 @@ function editProg(p) {
       <label>從哪一天開始算</label><input id="e-since" type="date" value="${(v.rule && v.rule.since) || ymd(new Date())}">
       <p class="hint">記帳時商家寫對，點數就會自動加上（每筆照金額無條件捨去）。只是估算，實際以會員 App 為準。</p></div>
     ${(() => { const cv = v.conv || {}, others = PTS().filter(z => z !== p), cur = cv.to || (others.find(z => /qantas/i.test(z.airline)) || others[0] || {}).id;
-      return `<div class="fsec">自動換成其他點數</div>
-    <label class="check"><input type="checkbox" id="e-cv"${cv.on ? ' checked' : ''}> 🔁 自動換成其他點數（例如 Everyday Rewards 每 2000 點換 Qantas 1000 點）</label>
+      return `<div class="fsec" style="display:none">自動換成其他點數</div>
+    <label class="check" style="display:none"><input type="checkbox" id="e-cv"${cv.on ? ' checked' : ''}> 🔁 自動換成其他點數（例如 Everyday Rewards 每 2000 點換 Qantas 1000 點）</label>
     <div id="e-conv">${others.length ? `<label>換到哪個帳戶</label><select id="e-cvto">${others.map(z => `<option value="${z.id}"${z.id === cur ? ' selected' : ''}>${esc(z.airline)}</option>`).join('')}</select>`
       : '<p class="hint">先新增要換過去的點數帳戶（例如 Qantas），再回來打開這個。</p>'}
       <div class="inl"><span>每</span><input id="e-cvf" type="number" inputmode="numeric" value="${cv.from || 2000}"><span>點換</span><input id="e-cvg" type="number" inputmode="numeric" value="${cv.get || 1000}"><span>點</span></div>
