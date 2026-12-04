@@ -192,7 +192,7 @@ function renderMoney() {
       if (x.date !== last) { last = x.date; const d = parseYmd(x.date); h += `<div class="mday-h">${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）</div>`; }
       h += xrowHtml(x);
     }
-    $('#money-list').innerHTML = `<div class="card">${sum}</div>` + (h || '<p class="empty">這個月還沒有記帳，按右上角「＋」記第一筆吧</p>');
+    $('#money-list').innerHTML = `<div class="card">${sum}</div>` + (h || '<p class="empty">這個月還沒有記帳，到「帳戶」頁按右上角「＋」記第一筆吧</p>');
   } else if (moneyTab === 'stat') {
     document.querySelectorAll('.st-kind button').forEach(b => b.classList.toggle('on', b.dataset.k === statKind));
     document.querySelectorAll('.st-by button').forEach(b => b.classList.toggle('on', b.dataset.b === statBy));
@@ -242,7 +242,7 @@ function renderMoney() {
     }
     h = h.replace('</div></div>', '</div></div>' + homeExtras());
     if (!db.accounts.length) h += '<p class="empty">還沒有帳戶。到最下面「設定」→「資產」（銀行、現金）、「負債」（信用卡）加進來，輸入現在的餘額就好。</p>';
-    h += '<p class="tray-hint">銀行、現金在「設定 › 資產」，信用卡在「設定 › 負債」；舊的記帳資料可以在「設定 › 匯入／匯出」匯進來。</p>';
+    h += '<p class="tray-hint">銀行、現金在「設定 › 資產」，信用卡在「設定 › 負債」；舊的記帳資料可以在「設定 › 其他 › 匯入」匯進來。</p>';
     $('#money-acct').innerHTML = dashCards() + renderIsland(net) + dashBS() + h;
     startPets();
   }
@@ -324,7 +324,7 @@ function editAccount(a, back, draft) {
     <label>種類</label>
     <div class="seg seg3" id="a-type">${ACCT_TYPES.filter(([k]) => !v.only || v.only.includes(k)).map(([k, i, n]) => `<button type="button" data-k="${k}" class="${k === v.type ? 'on' : ''}">${i} ${n}</button>`).join('')}</div>
     <div id="a-namebox"><label>帳戶名稱</label>
-      <input id="a-name" value="${v.type === 'cash' ? '' : esc(v.name)}" placeholder="例如：Comm、ANZ、ING、Amex、NAB">
+      <input id="a-name" value="${v.type === 'cash' ? '' : esc(v.name)}" placeholder="例如：國泰世華、台新、玉山、郵局">
       <p class="hint" id="a-namehint"></p>
       <label>卡號或帳號末四碼 <span class="opt-tag">可不填</span></label><input id="a-last4" inputmode="numeric" maxlength="4" value="${esc(v.last4 || '')}" placeholder="1234"></div>
     <div id="a-cardbox"><label>每月幾號結算</label>
